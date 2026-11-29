@@ -15,8 +15,16 @@ resource "adguard_rewrite" "dns_secondary" {
 resource "adguard_config" "secondary" {
   provider = adguard.secondary
 
+  # fallback_dns: Unbound dead or wedged (2026-11-29: NVMe dropped, AdGuard
+  # SERVFAILed every uncached name for 10 h and clients do not fail over on
+  # SERVFAIL), so answer through the other Pi's Unbound. Its Unbound, not its
+  # AdGuard, so two broken resolvers cannot fall back to each other in a loop.
+  # Needs unbound.conf.j2's LAN listener deployed first. upstream_timeout stays
+  # under the ~5 s a client waits, so the fallback answers in time.
   dns = {
     upstream_dns              = ["127.0.0.1:5335"]
+    fallback_dns              = ["192.168.7.7:5335"]
+    upstream_timeout          = 3
     bootstrap_dns             = ["127.0.0.1:5335", "::1:5335"]
     rate_limit                = 0
     blocking_mode             = "refused"
