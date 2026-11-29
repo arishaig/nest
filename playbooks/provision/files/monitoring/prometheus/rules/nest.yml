@@ -790,6 +790,20 @@ groups:
           summary: "{{ $labels.dns_role }} DNS resolver {{ $labels.instance }} is failing lookups"
           description: "{{ $labels.instance }} ({{ $labels.dns_role }}) has not returned NOERROR for example.com in most probes over 10 minutes. Clients that do not fail over on SERVFAIL see random lookup failures. Check Unbound; a wedged Pi has needed a power cycle."
 
+      # Probes each Unbound directly (job blackbox-unbound), not through AdGuard's
+      # cache, which kept DNSResolverFailing silent for 10 h on 2026-11-29 while
+      # the primary's disk was gone. Critical: a half-dead resolver breaks a share
+      # of every lookup even with the other Pi healthy. AdGuard's fallback_dns
+      # covers clients meanwhile; this is the page to go and power-cycle the Pi.
+      - alert: UnboundResolverUnreachable
+        expr: avg_over_time(probe_success{job="blackbox-unbound"}[10m]) < 0.5
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.dns_role }} Unbound {{ $labels.instance }} is not answering"
+          description: "{{ $labels.instance }} ({{ $labels.dns_role }}) has not answered a direct Unbound query for example.com in most probes over 10 minutes. A wedged Pi has needed a power cycle (2026-11-29: NVMe dropped; journal stopped without an error)."
+
       # This is the true user-facing symptom alert (probes the public path),
       # so it uses a tighter 15m window than the scrape-path rules — it pages
       # in ~20 minutes instead of 30+ while staying flap-proof.
