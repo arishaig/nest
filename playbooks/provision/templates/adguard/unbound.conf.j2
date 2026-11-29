@@ -1,6 +1,17 @@
 server:
     verbosity: 0
     interface: 127.0.0.1
+{% if local_network | default(true) %}
+    # Also listen on the LAN address: the peer resolver's AdGuard falls back to
+    # this Unbound when its own is dead or wedged, and monitoring probes it
+    # directly (AdGuard answers a cached example.com even with Unbound dead, so
+    # probing :53 alone missed the 2026-11-29 outage). Loopback stays first:
+    # dns-watchdog and AdGuard itself use it.
+    interface: {{ ansible_host }}
+    # Bind even if the address is not up yet at boot, or Unbound would fail to
+    # start after a reboot and take the primary's DNS with it.
+    ip-freebind: yes
+{% endif %}
     port: 5335
     do-ip4: yes
     do-udp: yes
@@ -24,4 +35,11 @@ server:
     cache-max-ttl: 86400
 
     access-control: 127.0.0.1/32 allow
+{% if local_network | default(true) %}
+{% for h in groups['dns'] if hostvars[h].local_network | default(true) %}
+    access-control: {{ hostvars[h].ansible_host }}/32 allow
+{% endfor %}
+    # blackbox-exporter (Docker, NAT'd to the monitoring LXC's address)
+    access-control: {{ hostvars['monitoring'].ansible_host }}/32 allow
+{% endif %}
     access-control: 0.0.0.0/0 refuse
