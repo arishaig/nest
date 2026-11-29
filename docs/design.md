@@ -209,6 +209,13 @@ Primary: Raspberry Pi at 192.168.7.7, Unbound upstream.
 Secondary: LXC 106 at 192.168.7.8 (VLAN 7), its own Unbound upstream, failover from primary.
 Tertiary: VPS at 66.42.79.175 (`dns3.arishaig.site`), DoH/DoT only (no plain UDP/53), no local rewrites. For phone/laptop use outside the house — no VPN required.
 
+**Failure modes (2026-11-29 outage: primary Pi's NVMe dropped, AdGuard answered SERVFAIL for ~10 h).**
+LAN clients do not fail over on SERVFAIL, only on timeout or ICMP refused, and the tertiary is not on their list, so a resolver that is up but failing breaks a share of every lookup. Layers:
+- Each AdGuard has `fallback_dns` to the *other* host's Unbound (`:5335`, `upstream_timeout` 3 s), so a dead or wedged Unbound is covered without client involvement. Unbound listens on the LAN address for this; `access-control` allows only the two resolvers and the monitoring host.
+- `dns-watchdog` (on-host) restarts Unbound, then stops the primary's AdGuard so clients get ICMP refused. It cannot run if the host itself is wedged.
+- The primary Pi reboots itself: hardware watchdog fed by systemd, `kernel.hung_task_panic=1` + `kernel.panic=10`. NVMe APST and PCIe ASPM are disabled on its kernel command line.
+- `blackbox-dns` probes AdGuard (cached names, so blind to a dead Unbound); `blackbox-unbound` probes each Unbound directly and `UnboundResolverUnreachable` is critical.
+
 Internal rewrites (`.arishaig.site` → LAN IPs) managed by Terraform (`gmichels/adguard ~> 1.7`).
 Tertiary has no rewrites — public DNS via Unbound resolves `*.arishaig.site` correctly via the Cloudflare wildcard.
 cert-manager's wildcard cert (`*.arishaig.site` + apex) does **not** cover two-label
