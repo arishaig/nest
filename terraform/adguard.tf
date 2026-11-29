@@ -85,16 +85,17 @@ resource "adguard_rewrite" "dns" {
 # --- AdGuard Config ---
 
 resource "adguard_config" "main" {
-  # fallback_dns: Unbound dead or wedged (2026-11-29: NVMe dropped, AdGuard
-  # SERVFAILed every uncached name for 10 h and clients do not fail over on
-  # SERVFAIL), so answer through the other Pi's Unbound. Its Unbound, not its
-  # AdGuard, so two broken resolvers cannot fall back to each other in a loop.
-  # Needs unbound.conf.j2's LAN listener deployed first. upstream_timeout is 2 s:
-  # at 3 s a lookup with the local Unbound stopped took 3-4 s and one failed
-  # (2026-11-29 test), too close to the ~5 s a client waits.
+  # upstream_mode parallel: ask the local Unbound and the other Pi's Unbound at
+  # once and take the first answer. 2026-11-29: the primary's NVMe dropped and
+  # AdGuard SERVFAILed every uncached name for 10 h; clients do not fail over on
+  # SERVFAIL. fallback_dns (#1032/#1037) worked but only after upstream_timeout,
+  # and ~1 in 9 cold lookups still failed (one SERVFAIL at 2.9 s); parallel does
+  # not wait. Unbound, not the peer's AdGuard, so two broken resolvers cannot
+  # loop. Cost: each cold lookup is recursed on both hosts. Needs unbound.conf.j2's
+  # LAN listener (#1031).
   dns = {
-    upstream_dns              = ["127.0.0.1:5335"]
-    fallback_dns              = ["192.168.7.8:5335"]
+    upstream_dns              = ["127.0.0.1:5335", "192.168.7.8:5335"]
+    upstream_mode             = "parallel"
     upstream_timeout          = 2
     bootstrap_dns             = ["127.0.0.1:5335", "::1:5335"]
     rate_limit                = 0
