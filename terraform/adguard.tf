@@ -89,12 +89,13 @@ resource "adguard_config" "main" {
   # SERVFAILed every uncached name for 10 h and clients do not fail over on
   # SERVFAIL), so answer through the other Pi's Unbound. Its Unbound, not its
   # AdGuard, so two broken resolvers cannot fall back to each other in a loop.
-  # Needs unbound.conf.j2's LAN listener deployed first. upstream_timeout stays
-  # under the ~5 s a client waits, so the fallback answers in time.
+  # Needs unbound.conf.j2's LAN listener deployed first. upstream_timeout is 2 s:
+  # at 3 s a lookup with the local Unbound stopped took 3-4 s and one failed
+  # (2026-11-29 test), too close to the ~5 s a client waits.
   dns = {
     upstream_dns              = ["127.0.0.1:5335"]
     fallback_dns              = ["192.168.7.8:5335"]
-    upstream_timeout          = 3
+    upstream_timeout          = 2
     bootstrap_dns             = ["127.0.0.1:5335", "::1:5335"]
     rate_limit                = 0
     blocking_mode             = "refused"
