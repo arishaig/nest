@@ -30,3 +30,27 @@ tests:
             exp_annotations:
               summary: "primary DNS resolver 192.168.7.7 is failing lookups"
               description: "192.168.7.7 (primary) has not returned NOERROR for example.com in most probes over 10 minutes. Clients that do not fail over on SERVFAIL see random lookup failures. Check Unbound; a wedged Pi has needed a power cycle."
+
+  # Unbound probe (direct, bypasses AdGuard's cache): primary dead from minute 10,
+  # secondary healthy. Quiet through the window, then critical for the primary only.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox-unbound", instance="192.168.7.7:5335", dns_role="primary"}'
+        values: '1x10 0x40'
+      - series: 'probe_success{job="blackbox-unbound", instance="192.168.7.8:5335", dns_role="secondary"}'
+        values: '1x50'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: UnboundResolverUnreachable
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: UnboundResolverUnreachable
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: blackbox-unbound
+              instance: 192.168.7.7:5335
+              dns_role: primary
+            exp_annotations:
+              summary: "primary Unbound 192.168.7.7:5335 is not answering"
+              description: "192.168.7.7:5335 (primary) has not answered a direct Unbound query for example.com in most probes over 10 minutes. A wedged Pi has needed a power cycle (2026-11-29: NVMe dropped; journal stopped without an error)."

@@ -358,6 +358,32 @@ scrape_configs:
       - target_label: __address__
         replacement: blackbox-exporter:9115
 
+  # Unbound itself, bypassing AdGuard. The blackbox-dns probes above ask AdGuard,
+  # which answers a cached example.com with a dead or wedged Unbound behind it:
+  # on 2026-11-29 the primary kept probe_success=1 (99.5 % average) through 10 h
+  # of SERVFAIL. Unbound listens on the LAN address for this and for the peer's
+  # AdGuard fallback_dns. The cache hides upstream-recursion faults for up to
+  # cache-min-ttl, but a dead, hung or unreachable Unbound cannot answer at all.
+  - job_name: 'blackbox-unbound'
+    scrape_interval: 30s
+    metrics_path: /probe
+    params:
+      module: [dns_resolver]
+    static_configs:
+      - targets: ['192.168.7.7:5335']
+        labels:
+          dns_role: primary
+      - targets: ['192.168.7.8:5335']
+        labels:
+          dns_role: secondary
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
   - job_name: 'blackbox'
     scrape_interval: 60s
     metrics_path: /probe
