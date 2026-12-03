@@ -71,7 +71,7 @@ spec:
               # with CUDA support built in (mccloud/subgen docs) — the -cpu
               # variant used before omega existed can't use the GPU at all.
               repository: mccloud/subgen
-              tag: 2026.11.4
+              tag: 2026.11.5
             env:
               # Without these, subgen's own entrypoint drops root privileges
               # to its default PUID:99/PGID:100 regardless of the pod
