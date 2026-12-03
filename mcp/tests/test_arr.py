@@ -640,3 +640,48 @@ async def test_prowlarr_search_still_works_when_sabnzbd_is_down(monkeypatch):
 def test_parse_release(title, expect):
     got = arr._parse_release(title)
     assert all(got[k] == v for k, v in expect.items()), got
+
+
+async def test_set_quality_profile_preview_apply_and_guards(monkeypatch):
+    put = {}
+
+    def editor(request):
+        put["body"] = request.content
+        return []
+
+    patch_http(monkeypatch, arr, {
+        "/api/v3/qualityprofile": [{"id": 8, "name": "Max Quality"}, {"id": 9, "name": "No Remux"}],
+        "/api/v3/movie": [{"id": 1, "title": "A", "qualityProfileId": 8,
+                           "movieFile": {"quality": {"quality": {"name": "Remux-2160p"}}, "size": 50 * 1024**3}}],
+        "/api/v3/movie/editor": editor,
+    })
+    t = load_tools(arr)["radarr_set_quality_profile"]
+    prev = await t(movie_ids=[1], quality_profile_id=9)
+    assert prev["applied"] is False and "body" not in put
+    assert prev["movies"][0]["from_profile"] == "Max Quality" and prev["movies"][0]["file_quality"] == "Remux-2160p"
+    done = await t(movie_ids=[1], quality_profile_id=9, apply=True)
+    assert done["applied"] and b'"qualityProfileId":9' in put["body"].replace(b" ", b"")
+    with pytest.raises(ValueError):
+        await t(movie_ids=[1], quality_profile_id=99)
+    with pytest.raises(ValueError):
+        await t(movie_ids=[2], quality_profile_id=9)
+
+
+async def test_set_quality_profile_sonarr(monkeypatch):
+    put = {}
+
+    def editor(request):
+        put["body"] = request.content
+        return []
+
+    patch_http(monkeypatch, arr, {
+        "/api/v3/qualityprofile": [{"id": 2, "name": "Max"}],
+        "/api/v3/series": [{"id": 5, "title": "S", "qualityProfileId": 2, "statistics": {"sizeOnDisk": 2 * 1024**3}}],
+        "/api/v3/series/editor": editor,
+    })
+    t = load_tools(arr)["sonarr_set_quality_profile"]
+    prev = await t(series_ids=[5], quality_profile_id=2)
+    assert prev["series"][0]["size_gb"] == 2.0 and not prev["applied"] and "body" not in put
+    assert (await t(series_ids=[5], quality_profile_id=2, apply=True))["applied"] and b"seriesIds" in put["body"]
+    with pytest.raises(ValueError):
+        await t(series_ids=[], quality_profile_id=2)

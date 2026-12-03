@@ -50,6 +50,42 @@ def _today() -> str:
     return datetime.date.today().isoformat()
 
 
+async def set_quality_profile(service: str, ids: list[int], profile_id: int, apply: bool) -> dict:
+    """Preview or apply a bulk quality-profile change for Radarr movies or Sonarr series (shared by both set_quality_profile tools)."""
+    if not ids:
+        raise ValueError("ids is empty")
+    movie = service == "radarr"
+    noun, path, id_key = ("movie", "/api/v3/movie", "movieIds") if movie else ("series", "/api/v3/series", "seriesIds")
+    async with _arr_client(service, timeout=60.0) as client:
+        profiles = await client.get("/api/v3/qualityprofile")
+        profiles.raise_for_status()
+        names = {p["id"]: p.get("name", "") for p in profiles.json()}
+        if profile_id not in names:
+            raise ValueError(f"unknown quality profile {profile_id}; known: {names}")
+        items = await client.get(path)
+        items.raise_for_status()
+        by_id = {m["id"]: m for m in items.json()}
+        missing = sorted(set(ids) - set(by_id))
+        if missing:
+            raise ValueError(f"no {service} {noun} with id {missing}")
+        rows = []
+        for i in ids:
+            m = by_id[i]
+            row = {f"{noun}_id": i, "title": m.get("title", ""),
+                   "from_profile": names.get(m.get("qualityProfileId"), m.get("qualityProfileId"))}
+            if movie:
+                row["file_quality"] = ((m.get("movieFile") or {}).get("quality") or {}).get("quality", {}).get("name", "")
+            else:
+                row["size_gb"] = round(((m.get("statistics") or {}).get("sizeOnDisk") or 0) / 1024**3, 1)
+            rows.append(row)
+        out = {"to_profile": names[profile_id], "movies" if movie else "series": rows, "applied": False}
+        if not apply:
+            return out
+        put = await client.put(f"{path}/editor", json={id_key: list(ids), "qualityProfileId": profile_id})
+        put.raise_for_status()
+        return {**out, "applied": True}
+
+
 def register(mcp: MCPServer) -> None:
     register_write(mcp)
 
@@ -428,6 +464,11 @@ def register_write(mcp: MCPServer) -> None:
             }
 
     @mcp.tool()
+    async def sonarr_set_quality_profile(series_ids: list[int], quality_profile_id: int, apply: bool = False) -> dict:
+        """[DESTRUCTIVE when apply=True] Preview (default) or set the quality profile of several Sonarr series at once (profile ids: arr_config; series ids: sonarr_series). Only changes the profile, never files. Confirm with the user before apply=True."""
+        return await set_quality_profile("sonarr", series_ids, quality_profile_id, apply)
+
+    @mcp.tool()
     async def sonarr_set_series_path(series_id: int, path: str, move_files: bool = True) -> dict:
         """[DESTRUCTIVE] Change a series' folder in Sonarr. With move_files=True Sonarr renames/moves the existing folder on disk to `path` (the safe way to fix a wrongly named folder: Sonarr keeps tracking the files). `path` must sit under one of Sonarr's root folders (see arr_config). Jellyfin and Tunarr still need a rescan afterwards. Confirm with the user first."""
         async with _arr_client("sonarr") as client:
@@ -516,7 +557,7 @@ def register_write(mcp: MCPServer) -> None:
 
     @mcp.tool()
     async def radarr_movies(search: str = "", missing_only: bool = False) -> list[dict]:
-        """List movies in Radarr (title substring filter; missing_only=True for monitored movies without a file). Use movie_id with the other radarr_* tools."""
+        """List movies in Radarr (title substring filter; missing_only=True for monitored movies without a file), with quality profile id (names: arr_config), file quality and file size. Use movie_id with the other radarr_* tools."""
         async with _arr_client("radarr") as client:
             resp = await client.get("/api/v3/movie")
             resp.raise_for_status()
@@ -526,7 +567,9 @@ def register_write(mcp: MCPServer) -> None:
                     {
                         "movie_id": m.get("id"), "title": m.get("title", ""), "year": m.get("year"),
                         "monitored": m.get("monitored", False), "has_file": m.get("hasFile", False),
-                        "status": m.get("status", ""),
+                        "status": m.get("status", ""), "quality_profile_id": m.get("qualityProfileId"),
+                        "file_quality": ((m.get("movieFile") or {}).get("quality") or {}).get("quality", {}).get("name", ""),
+                        "file_size_gb": round(((m.get("movieFile") or {}).get("size") or 0) / 1024**3, 1),
                     }
                     for m in resp.json()
                     if (not needle or needle in (m.get("title") or "").lower())
@@ -534,6 +577,11 @@ def register_write(mcp: MCPServer) -> None:
                 ),
                 key=lambda r: r["title"],
             )
+
+    @mcp.tool()
+    async def radarr_set_quality_profile(movie_ids: list[int], quality_profile_id: int, apply: bool = False) -> dict:
+        """[DESTRUCTIVE when apply=True] Preview (default) or set the quality profile of several Radarr movies at once (profile ids: arr_config; movie ids: radarr_movies). Only changes the profile, never files: Radarr does not downgrade an existing file, so lighter replacements still need radarr_replace_plan / radarr_grab / radarr_replace_finish. A profile that ranks the current file below its cutoff makes Radarr treat later releases as upgrades and replace the file by itself: check arr_profile_diff first. Confirm with the user before apply=True."""
+        return await set_quality_profile("radarr", movie_ids, quality_profile_id, apply)
 
     @mcp.tool()
     async def radarr_add_movie(tmdb_id: int, quality_profile_id: int, root_folder: str, search: bool = True) -> dict:
