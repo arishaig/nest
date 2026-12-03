@@ -655,6 +655,20 @@ jobs:
               | awk '/^Server:/{s=1} s && /Tag:/{print $2}'
           }
 
+          # Number of kubelet-managed NFS pod mounts still on the node, or
+          # "unknown" if /proc/mounts can't be read. Talos's upgrade sequence
+          # unmounts these in unmountPodMounts, and one that is stuck wedges
+          # the whole sequence (it holds the machined lock, so even
+          # `talosctl reboot --mode powercycle` fails with "failed to acquire
+          # lock"; only a hypervisor reset recovers). 2026-12-03: alpha sat
+          # NotReady ~2h that way, right after kubectl drain "succeeded".
+          nfs_pod_mounts() {
+            local m
+            m=$(timeout 30 "$TALOSCTL" --talosconfig "$TC" read /proc/mounts \
+                  --endpoints "$1" --nodes "$1" 2>/dev/null) || { echo unknown; return; }
+            printf '%s\n' "$m" | grep -c '/var/lib/kubelet/pods/.*/kubernetes.io~nfs/' || true
+          }
+
           # Workers first, control plane last (G2 in docs/architecture-review.md):
           # alpha-control/.119 is the sole etcd member, so a bad image or
           # schematic should surface on a worker before it touches the only
@@ -716,9 +730,32 @@ jobs:
                   kubectl uncordon "$K8S_NODE" || true
                   continue
                 fi
-                echo "::error::drain of $K8S_NODE failed; NOT rebooting it. It is left cordoned — uncordon after investigating."
+                kubectl uncordon "$K8S_NODE" || true
+                echo "::error::drain of $K8S_NODE failed; NOT rebooting it. It was uncordoned again (still on its old version)."
                 exit 1
               fi
+
+              # Drained is not the same as unmounted: kubelet tears pod volumes
+              # down after the pods are gone. Wait for the NFS mounts to clear
+              # before the upgrade starts; if they don't, stop here with the
+              # node untouched and uncordoned instead of wedging its shutdown.
+              mounts_deadline=$((SECONDS + 180))
+              until [ "$(nfs_pod_mounts "$NODE")" = "0" ]; do
+                if [ "$(nfs_pod_mounts "$NODE")" = "unknown" ]; then
+                  echo "::warning::could not read /proc/mounts on $NODE, skipping the NFS-mount check"
+                  break
+                fi
+                if [ "$SECONDS" -ge "$mounts_deadline" ]; then
+                  kubectl uncordon "$K8S_NODE" || true
+                  if [ "$MODE" = "best-effort" ]; then
+                    echo "::warning::$NODE still has $(nfs_pod_mounts "$NODE") kubelet NFS mounts after drain, skipping its upgrade"
+                    continue 2
+                  fi
+                  echo "::error::$NODE still has $(nfs_pod_mounts "$NODE") kubelet NFS pod mounts 180s after drain; NOT upgrading it (a stuck unmount wedges Talos's shutdown). Uncordoned; find the stuck mount (talosctl read /proc/mounts) and retry."
+                  exit 1
+                fi
+                sleep 10
+              done
             fi
 
             "$TALOSCTL" --talosconfig "$TC" upgrade --endpoints "$NODE" --nodes "$NODE" \
