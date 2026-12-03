@@ -32,3 +32,20 @@
           stringData:
             age.agekey: "{{ sops_age_key }}"
       no_log: true
+
+    # Post-quantum canary key (docs/secrets.md, "Post-quantum"). A separate
+    # Secret, referenced only by the isolated `pq-canary` Kustomization, so a
+    # PQ parse failure in kustomize-controller can't touch `sops-age`.
+    - name: Create Flux SOPS post-quantum age key secret
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: sops-age-pq
+            namespace: flux-system
+          type: Opaque
+          stringData:
+            age.agekey: "{{ sops_age_pq_key }}"
+      no_log: true
