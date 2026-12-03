@@ -516,7 +516,7 @@ def register_write(mcp: MCPServer) -> None:
 
     @mcp.tool()
     async def radarr_movies(search: str = "", missing_only: bool = False) -> list[dict]:
-        """List movies in Radarr (title substring filter; missing_only=True for monitored movies without a file). Use movie_id with the other radarr_* tools."""
+        """List movies in Radarr (title substring filter; missing_only=True for monitored movies without a file), with quality profile id (names: arr_config), file quality and file size. Use movie_id with the other radarr_* tools."""
         async with _arr_client("radarr") as client:
             resp = await client.get("/api/v3/movie")
             resp.raise_for_status()
@@ -526,7 +526,9 @@ def register_write(mcp: MCPServer) -> None:
                     {
                         "movie_id": m.get("id"), "title": m.get("title", ""), "year": m.get("year"),
                         "monitored": m.get("monitored", False), "has_file": m.get("hasFile", False),
-                        "status": m.get("status", ""),
+                        "status": m.get("status", ""), "quality_profile_id": m.get("qualityProfileId"),
+                        "file_quality": ((m.get("movieFile") or {}).get("quality") or {}).get("quality", {}).get("name", ""),
+                        "file_size_gb": round(((m.get("movieFile") or {}).get("size") or 0) / 1024**3, 1),
                     }
                     for m in resp.json()
                     if (not needle or needle in (m.get("title") or "").lower())
@@ -534,6 +536,35 @@ def register_write(mcp: MCPServer) -> None:
                 ),
                 key=lambda r: r["title"],
             )
+
+    @mcp.tool()
+    async def radarr_set_quality_profile(movie_ids: list[int], quality_profile_id: int, apply: bool = False) -> dict:
+        """[DESTRUCTIVE when apply=True] Preview (default) or set the quality profile of several Radarr movies at once (profile ids: arr_config; movie ids: radarr_movies). Only changes the profile, never files: Radarr does not downgrade an existing file, so lighter replacements still need radarr_releases + radarr_grab (or radarr_manual_import). The preview lists each movie's current profile and file quality. Confirm with the user before apply=True."""
+        if not movie_ids:
+            raise ValueError("movie_ids is empty")
+        async with _arr_client("radarr", timeout=60.0) as client:
+            profiles = await client.get("/api/v3/qualityprofile")
+            profiles.raise_for_status()
+            names = {p["id"]: p.get("name", "") for p in profiles.json()}
+            if quality_profile_id not in names:
+                raise ValueError(f"unknown quality profile {quality_profile_id}; known: {names}")
+            movies = await client.get("/api/v3/movie")
+            movies.raise_for_status()
+            by_id = {m["id"]: m for m in movies.json()}
+            missing = sorted(set(movie_ids) - set(by_id))
+            if missing:
+                raise ValueError(f"no Radarr movie with id {missing}")
+            rows = [{
+                "movie_id": i, "title": by_id[i].get("title", ""),
+                "from_profile": names.get(by_id[i].get("qualityProfileId"), by_id[i].get("qualityProfileId")),
+                "file_quality": ((by_id[i].get("movieFile") or {}).get("quality") or {}).get("quality", {}).get("name", ""),
+            } for i in movie_ids]
+            out = {"to_profile": names[quality_profile_id], "movies": rows, "applied": False}
+            if not apply:
+                return out
+            put = await client.put("/api/v3/movie/editor", json={"movieIds": list(movie_ids), "qualityProfileId": quality_profile_id})
+            put.raise_for_status()
+            return {**out, "applied": True}
 
     @mcp.tool()
     async def radarr_add_movie(tmdb_id: int, quality_profile_id: int, root_folder: str, search: bool = True) -> dict:
