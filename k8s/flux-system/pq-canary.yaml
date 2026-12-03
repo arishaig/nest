@@ -1,0 +1,23 @@
+# Throwaway canary: proves Flux's kustomize-controller can decrypt a SOPS file
+# encrypted ONLY to a post-quantum (hybrid ML-KEM-768+X25519) age recipient,
+# before any real secret moves to PQ keys (docs/secrets.md, "Post-quantum").
+# Deliberately isolated: its own Kustomization and its own key Secret
+# (flux-system/sops-age-pq, pushed by playbooks/provision/k8s.yml), so a PQ
+# parse/decrypt failure here cannot stall `infrastructure` or `apps`.
+# Remove this file and k8s/pq-canary/ once the real files have moved over.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: pq-canary
+  namespace: flux-system
+spec:
+  interval: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./k8s/pq-canary
+  prune: true
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age-pq

@@ -144,6 +144,7 @@ lldap_key_seed: ENC[AES256_GCM,data:m57/nfJjEOSugQmN1o0tmvTbOb1VPVPrGfZkaPI94c71
 lldap_admin_password: ENC[AES256_GCM,data:1wg4joyzvBB5R1z1RYSHTGjDERuphFiFHma3oWF8p0cHi/sP+SHa2qA+Kotio7Bm,iv:5WKS5q5vstdw8X3FzNzVMJ6Cw+w6FkT1W4eUiurcbTE=,tag:PsA3/32uTLYiunQBr8pDPQ==,type:str]
 lldap_authelia_bind_password: ENC[AES256_GCM,data:7T4z7DnjU+QjK4g3iRS3lGwSBGQQx3n1sUntoBAhYyPt3FioN64m9U8WxeM/ROCs,iv:GtDaccHviEZwPz6leuYI8Z81U/zYizEVxYcO63kOlZ4=,tag:5rFe+svnYC0ZIC9BtF40sw==,type:str]
 sabnzbd_api_key: ENC[AES256_GCM,data:bSUKlOtEKjHBZ4f56hoTmCj5ucK6+DUX4rxZWqWKqkg=,iv:VwwdVaxjdi7TpjfvfFRmvvPcIMuojpSqRNHV8mK/cIg=,tag:94tGVpDTCz4Gm3mihqmJ3g==,type:str]
+sops_age_pq_key: ENC[AES256_GCM,data:08xhW60dgRlbwBRAFgtVvWPTq0BCU1IX9bUU5CfZxIU2+SL6g4FjW8cKo8mU2zUO77Xp7QV6lARCXjeqMW3AOEQTK81u2PtKqX+mryY=,iv:/MvzO496YfxcICZ8/JtG4E8MBeCQH5DNoDE8//1t85M=,tag:/9bkJBz7BQ1wL8qHrR3xoQ==,type:str]
 sops:
     age:
         - enc: |
@@ -165,7 +166,7 @@ sops:
             2jPOjg==
             -----END AGE ENCRYPTED FILE-----
           recipient: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPpbfa/Dw9jY/uvl6k549/LREsabJ21/rM52NGuofFCN
-    lastmodified: "2026-11-25T19:14:08Z"
-    mac: ENC[AES256_GCM,data:pqCfTmyIRhKfmv1Xurt/hrn5NZ7+DQfCREkxuOpFnKCc4U/PYMyUPqqKkCQAREioL48Hc/rBA0SjxRPEjPM0/SI4Wj9C23cMCebEjmol389SdXCToqmhyfR/DeqoPTAnbl3I6Juoc8906IDAQc/8f9ABXRSbTt45A5dxaHiftrk=,iv:s05hkoYOANHaeMABLlGSJkhgGKkP/fu+GTnq9QLieLw=,tag:aJvGrqbsvMK5xFWBmXaRkQ==,type:str]
+    lastmodified: "2026-12-03T21:29:52Z"
+    mac: ENC[AES256_GCM,data:ATQ6jnel8yJnbRV9pfaiD8Qyvg/puQKg7HHBjFZAMVbhqMG0qBofBKDEwIGQl11QtPqj6Dci+MKx3o0GumxyAQLKjzYESKdE6TunbzImdFW1XjjKwa4cB26jiFmhs6uhuWYAe7i9HPGtuQ/t7UceLv0u7JKLLjqHUpgJ+l7SBvE=,iv:unAEyRDIr7i2WzCtK+Omkpnorw0XvQHufhVDRD7bm4U=,tag:uCFsK0jE+72nfb6ufBY8Qg==,type:str]
     unencrypted_suffix: _unencrypted
     version: 3.13.3
