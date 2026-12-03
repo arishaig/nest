@@ -100,6 +100,71 @@ def register(mcp: MCPServer) -> None:
             for i in items
         ]
 
+    async def _scan_sources(kind: str) -> list[dict]:
+        """Every Movie or Episode with its MediaSources, in one request (the library is small enough; callers only return top-N)."""
+        params = {"IncludeItemTypes": kind, "Recursive": "true", "Fields": "MediaSources,MediaStreams,Path,ProductionYear",
+                  "Limit": 5000}
+        async with make_client(config.jellyfin.url, headers=_headers(), timeout=120.0) as client:
+            resp = await client.get("/Items", params=params)
+            resp.raise_for_status()
+            return resp.json().get("Items", [])
+
+    @mcp.tool()
+    async def media_dedupe_report(kind: str = "Movie", limit: int = 25) -> dict:
+        """Titles Jellyfin holds more than one file for (`kind` Movie or Episode): name, year and every file's name, container and size, biggest first, plus how many GB the extra versions take. Radarr/Sonarr track one file per title, so extra versions (a remux next to an x265 copy) are only visible here. Read-only; bounded to `limit` (max 100)."""
+        if kind not in ("Movie", "Episode"):
+            raise ValueError("kind must be Movie or Episode")
+        limit = max(1, min(limit, 100))
+        dupes = []
+        for i in await _scan_sources(kind):
+            srcs = i.get("MediaSources") or []
+            if len(srcs) < 2:
+                continue
+            files = sorted(({"file": (s.get("Path") or "").rsplit("/", 1)[-1], "container": s.get("Container", ""),
+                             "size_gb": round((s.get("Size") or 0) / 1024**3, 1)} for s in srcs), key=lambda f: -f["size_gb"])
+            dupes.append({"name": i.get("Name"), "year": i.get("ProductionYear"), "versions": len(srcs), "files": files,
+                          "extra_gb": round(sum(f["size_gb"] for f in files[1:]), 1)})
+        dupes.sort(key=lambda d: -d["extra_gb"])
+        return {"titles_with_extra_versions": len(dupes), "extra_gb_total": round(sum(d["extra_gb"] for d in dupes), 1),
+                "items": dupes[:limit], "truncated": len(dupes) > limit}
+
+    @mcp.tool()
+    async def jellyfin_library_media_report(kind: str = "Movie", flag: str = "", limit: int = 25) -> dict:
+        """Codec/HDR audit of the whole Jellyfin library without checking titles one by one (`kind` Movie or Episode). Summary counts by video codec, resolution and HDR range, then the files matching `flag`, largest first, up to `limit` (max 100): `dv5` (Dolby Vision profile 5, which the Google TV Streamer cannot decode), `risky_audio` (only DTS/TrueHD tracks, no AAC/AC3/EAC3 track, so many TVs convert), `bitmap_subs` (PGS/VobSub subtitles force a burn-in transcode if selected), or empty for just the summary. Read-only."""
+        if kind not in ("Movie", "Episode"):
+            raise ValueError("kind must be Movie or Episode")
+        if flag not in ("", "dv5", "risky_audio", "bitmap_subs"):
+            raise ValueError("flag must be '', dv5, risky_audio or bitmap_subs")
+        limit = max(1, min(limit, 100))
+        codecs: dict = {}
+        res: dict = {}
+        rng: dict = {}
+        hits = []
+        total = 0
+        for i in await _scan_sources(kind):
+            for src in i.get("MediaSources") or []:
+                total += 1
+                streams = src.get("MediaStreams") or []
+                vid = next((s for s in streams if s.get("Type") == "Video"), {})
+                audio = [(s.get("Codec") or "").lower() for s in streams if s.get("Type") == "Audio"]
+                subs = [(s.get("Codec") or "").lower() for s in streams if s.get("Type") == "Subtitle"]
+                vrange = vid.get("VideoRangeType") or vid.get("VideoRange") or "unknown"
+                h = vid.get("Height") or 0
+                for d, k in ((codecs, (vid.get("Codec") or "unknown").lower()), (rng, vrange),
+                             (res, "2160p" if h >= 2000 else "1080p" if h >= 1000 else "720p" if h >= 700 else "SD" if h else "unknown")):
+                    d[k] = d.get(k, 0) + 1
+                matched = (
+                    (flag == "dv5" and (vid.get("DvProfile") == 5 or vrange == "DOVI"))
+                    or (flag == "risky_audio" and audio and all(any(a.startswith(r) for r in _RISKY_AUDIO) for a in audio))
+                    or (flag == "bitmap_subs" and any(s in _BITMAP_SUBS for s in subs))
+                )
+                if matched:
+                    hits.append({"name": i.get("Name"), "year": i.get("ProductionYear"), "file": (src.get("Path") or "").rsplit("/", 1)[-1],
+                                 "size_gb": round((src.get("Size") or 0) / 1024**3, 1), "range": vrange, "audio": sorted(set(audio))})
+        hits.sort(key=lambda x: -x["size_gb"])
+        return {"files": total, "by_video_codec": codecs, "by_resolution": res, "by_hdr_range": rng,
+                "flag": flag, "flagged": len(hits), "items": hits[:limit], "truncated": len(hits) > limit}
+
     @mcp.tool()
     async def jellyfin_sessions() -> list[dict]:
         """List active Jellyfin playback sessions: who is watching what and their progress, on which client/device, with the play method (DirectPlay / DirectStream / Transcode) and, when transcoding, the video/audio codec, whether each stream is passed through, bitrate, hardware acceleration and the `reasons` (e.g. AudioCodecNotSupported, ContainerBitrateExceedsLimit): the "did it direct-play on that TV" check."""

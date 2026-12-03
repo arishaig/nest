@@ -665,3 +665,23 @@ async def test_set_quality_profile_preview_apply_and_guards(monkeypatch):
         await t(movie_ids=[1], quality_profile_id=99)
     with pytest.raises(ValueError):
         await t(movie_ids=[2], quality_profile_id=9)
+
+
+async def test_set_quality_profile_sonarr(monkeypatch):
+    put = {}
+
+    def editor(request):
+        put["body"] = request.content
+        return []
+
+    patch_http(monkeypatch, arr, {
+        "/api/v3/qualityprofile": [{"id": 2, "name": "Max"}],
+        "/api/v3/series": [{"id": 5, "title": "S", "qualityProfileId": 2, "statistics": {"sizeOnDisk": 2 * 1024**3}}],
+        "/api/v3/series/editor": editor,
+    })
+    t = load_tools(arr)["sonarr_set_quality_profile"]
+    prev = await t(series_ids=[5], quality_profile_id=2)
+    assert prev["series"][0]["size_gb"] == 2.0 and not prev["applied"] and "body" not in put
+    assert (await t(series_ids=[5], quality_profile_id=2, apply=True))["applied"] and b"seriesIds" in put["body"]
+    with pytest.raises(ValueError):
+        await t(series_ids=[], quality_profile_id=2)

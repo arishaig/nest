@@ -226,3 +226,43 @@ async def test_sessions_report_play_method_and_transcode_reasons(monkeypatch):
     assert out["play_method"] == "Transcode" and out["client_version"] == "1.2"
     assert out["transcode"]["reasons"] == ["AudioCodecNotSupported"] and out["transcode"]["bitrate_mbps"] == 8.0
     assert out["transcode"]["video_direct"] is False
+
+
+def _item(name, sources):
+    return {"Name": name, "ProductionYear": 2000, "MediaSources": sources}
+
+
+def _src(path, gb, *, rng="HDR10", dv=None, audio=("eac3",), subs=("subrip",), height=2160):
+    streams = [{"Type": "Video", "Codec": "hevc", "Height": height, "VideoRangeType": rng, "DvProfile": dv}]
+    streams += [{"Type": "Audio", "Codec": a} for a in audio] + [{"Type": "Subtitle", "Codec": s} for s in subs]
+    return {"Path": path, "Container": "mkv", "Size": int(gb * 1024**3), "MediaStreams": streams}
+
+
+async def test_dedupe_report_lists_extra_versions(monkeypatch):
+    patch_http(monkeypatch, jellyfin, {"/Items": {"Items": [
+        _item("One", [_src("/m/One.mkv", 6)]),
+        _item("Two", [_src("/m/Two remux.mkv", 45), _src("/m/Two x265.mkv", 6), _src("/m/Two 1080.mp4", 1)]),
+    ]}})
+    t = load_tools(jellyfin)["media_dedupe_report"]
+    out = await t()
+    assert out["titles_with_extra_versions"] == 1 and out["extra_gb_total"] == 7.0
+    assert out["items"][0]["files"][0]["file"] == "Two remux.mkv" and out["items"][0]["versions"] == 3
+    with pytest.raises(ValueError):
+        await t(kind="Series")
+
+
+async def test_library_media_report_flags(monkeypatch):
+    patch_http(monkeypatch, jellyfin, {"/Items": {"Items": [
+        _item("DV5", [_src("/m/dv5.mkv", 30, rng="DOVI", dv=5)]),
+        _item("DTS", [_src("/m/dts.mkv", 20, audio=("dts", "truehd"))]),
+        _item("Fine", [_src("/m/fine.mkv", 10, audio=("dts", "ac3"), height=1080, rng="SDR")]),
+        _item("PGS", [_src("/m/pgs.mkv", 15, subs=("pgssub",))]),
+    ]}})
+    t = load_tools(jellyfin)["jellyfin_library_media_report"]
+    out = await t()
+    assert out["files"] == 4 and out["by_resolution"] == {"2160p": 3, "1080p": 1} and out["items"] == []
+    assert [i["name"] for i in (await t(flag="dv5"))["items"]] == ["DV5"]
+    assert [i["name"] for i in (await t(flag="risky_audio"))["items"]] == ["DTS"]
+    assert [i["name"] for i in (await t(flag="bitmap_subs"))["items"]] == ["PGS"]
+    with pytest.raises(ValueError):
+        await t(flag="x")
