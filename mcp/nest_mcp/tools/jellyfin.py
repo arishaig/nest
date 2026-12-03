@@ -100,23 +100,32 @@ def register(mcp: MCPServer) -> None:
             for i in items
         ]
 
-    async def _scan_sources(kind: str) -> list[dict]:
-        """Every Movie or Episode with its MediaSources, in one request (the library is small enough; callers only return top-N)."""
-        params = {"IncludeItemTypes": kind, "Recursive": "true", "Fields": "MediaSources,MediaStreams,Path,ProductionYear",
-                  "Limit": 5000}
+    async def _scan_sources(kind: str) -> tuple[list[dict], int]:
+        """Every Movie or Episode with its MediaSources, paged 500 at a time. Returns (items, total in Jellyfin) so a short scan is visible."""
+        items: list[dict] = []
+        total = 0
         async with make_client(config.jellyfin.url, headers=_headers(), timeout=120.0) as client:
-            resp = await client.get("/Items", params=params)
-            resp.raise_for_status()
-            return resp.json().get("Items", [])
+            while True:
+                resp = await client.get("/Items", params={
+                    "IncludeItemTypes": kind, "Recursive": "true", "Fields": "MediaSources,MediaStreams,Path,ProductionYear",
+                    "StartIndex": len(items), "Limit": 500})
+                resp.raise_for_status()
+                body = resp.json()
+                page = body.get("Items", [])
+                total = body.get("TotalRecordCount", len(items) + len(page))
+                items += page
+                if not page or len(items) >= total or len(items) >= 20000:
+                    return items, total
 
     @mcp.tool()
     async def media_dedupe_report(kind: str = "Movie", limit: int = 25) -> dict:
-        """Titles Jellyfin holds more than one file for (`kind` Movie or Episode): name, year and every file's name, container and size, biggest first, plus how many GB the extra versions take. Radarr/Sonarr track one file per title, so extra versions (a remux next to an x265 copy) are only visible here. Read-only; bounded to `limit` (max 100)."""
+        """Titles Jellyfin holds more than one file for (`kind` Movie or Episode): name, year and every file's name, container and size, biggest first, plus how many GB the extra versions take. Radarr/Sonarr track one file per title, so extra versions (a remux next to an x265 copy) show up here. Only versions Jellyfin groups under one item are found: a second file with a scene-style name appears as its own item and is missed. `scanned` vs `total_in_jellyfin` shows whether the scan was complete. Read-only; bounded to `limit` (max 100)."""
         if kind not in ("Movie", "Episode"):
             raise ValueError("kind must be Movie or Episode")
         limit = max(1, min(limit, 100))
         dupes = []
-        for i in await _scan_sources(kind):
+        scanned, total_items = await _scan_sources(kind)
+        for i in scanned:
             srcs = i.get("MediaSources") or []
             if len(srcs) < 2:
                 continue
@@ -125,7 +134,7 @@ def register(mcp: MCPServer) -> None:
             dupes.append({"name": i.get("Name"), "year": i.get("ProductionYear"), "versions": len(srcs), "files": files,
                           "extra_gb": round(sum(f["size_gb"] for f in files[1:]), 1)})
         dupes.sort(key=lambda d: -d["extra_gb"])
-        return {"titles_with_extra_versions": len(dupes), "extra_gb_total": round(sum(d["extra_gb"] for d in dupes), 1),
+        return {"scanned": len(scanned), "total_in_jellyfin": total_items, "titles_with_extra_versions": len(dupes), "extra_gb_total": round(sum(d["extra_gb"] for d in dupes), 1),
                 "items": dupes[:limit], "truncated": len(dupes) > limit}
 
     @mcp.tool()
@@ -141,7 +150,8 @@ def register(mcp: MCPServer) -> None:
         rng: dict = {}
         hits = []
         total = 0
-        for i in await _scan_sources(kind):
+        scanned, total_items = await _scan_sources(kind)
+        for i in scanned:
             for src in i.get("MediaSources") or []:
                 total += 1
                 streams = src.get("MediaStreams") or []
@@ -162,7 +172,7 @@ def register(mcp: MCPServer) -> None:
                     hits.append({"name": i.get("Name"), "year": i.get("ProductionYear"), "file": (src.get("Path") or "").rsplit("/", 1)[-1],
                                  "size_gb": round((src.get("Size") or 0) / 1024**3, 1), "range": vrange, "audio": sorted(set(audio))})
         hits.sort(key=lambda x: -x["size_gb"])
-        return {"files": total, "by_video_codec": codecs, "by_resolution": res, "by_hdr_range": rng,
+        return {"scanned": len(scanned), "total_in_jellyfin": total_items, "files": total, "by_video_codec": codecs, "by_resolution": res, "by_hdr_range": rng,
                 "flag": flag, "flagged": len(hits), "items": hits[:limit], "truncated": len(hits) > limit}
 
     @mcp.tool()

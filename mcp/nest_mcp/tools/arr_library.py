@@ -40,7 +40,7 @@ def _allowed_names(profile: dict) -> set[str]:
 def _view_profile(profile: dict) -> dict:
     ranked = _ranked_qualities(profile)
     cutoff = next((r for r in ranked if r["id"] == profile.get("cutoff")), None)
-    below = [r["name"] for r in ranked if r["allowed"] and cutoff and r["rank"] < cutoff["rank"]]
+    below = [r for r in ranked if cutoff and r["rank"] < cutoff["rank"]]
     return {
         "id": profile.get("id"), "name": profile.get("name", ""),
         "upgrade_allowed": profile.get("upgradeAllowed", False),
@@ -49,7 +49,10 @@ def _view_profile(profile: dict) -> dict:
         "allowed_best_first": [r["name"] for r in reversed(ranked) if r["allowed"]],
         "disallowed": [r["name"] for r in reversed(ranked) if not r["allowed"]],
         # Files of these qualities are "cutoff not met", so Radarr/Sonarr keeps upgrading them on its own.
-        "allowed_below_cutoff": list(reversed(below)),
+        "allowed_below_cutoff": [r["name"] for r in reversed(below) if r["allowed"]],
+        # Cutoff-not-met is decided by RANK, not by the allowed flag: a file of one of these qualities (e.g. a
+        # Remux ranked under the Bluray cutoff) still counts as an upgrade target, so the app replaces it on its own.
+        "disallowed_below_cutoff": [r["name"] for r in reversed(below) if not r["allowed"]],
         "scores": {f["name"]: f["score"] for f in (profile.get("formatItems") or []) if f.get("score")},
     }
 
@@ -82,7 +85,7 @@ def register(mcp: MCPServer) -> None:
 
     @mcp.tool()
     async def arr_profile_diff(service: str, profile: str, compare_to: str = "") -> dict:
-        """Live view of a Sonarr/Radarr quality profile (`service` sonarr or radarr; `profile` = id or name): allowed qualities best first, disallowed ones, the cutoff, whether upgrades are on, `allowed_below_cutoff` (files of those qualities count as cutoff-not-met, so the app keeps upgrading them by itself) and every non-zero custom-format score. With `compare_to` (another id or name) it also lists what differs. Use it to confirm a Recyclarr change really landed (it reads the app, not git) and before moving movies to a profile that ranks their current files below its cutoff. Read-only."""
+        """Live view of a Sonarr/Radarr quality profile (`service` sonarr or radarr; `profile` = id or name): allowed qualities best first, disallowed ones, the cutoff, whether upgrades are on, `allowed_below_cutoff` and `disallowed_below_cutoff` (files of those qualities are ranked under the cutoff, so the app treats a better release as an upgrade and replaces them by itself, even a disallowed quality such as Remux; check this before moving movies to a profile) and every non-zero custom-format score. With `compare_to` (another id or name) it also lists what differs. Use it to confirm a Recyclarr change really landed (it reads the app, not git) and before moving movies to a profile that ranks their current files below its cutoff. Read-only."""
         if service not in ("sonarr", "radarr"):
             raise ValueError("service must be sonarr or radarr")
         async with _arr_client(service) as client:

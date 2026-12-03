@@ -150,3 +150,12 @@ async def test_replace_finish_refuses_when_only_non_upgrade_rejections(monkeypat
     })
     out = await load_tools(arr_library)["radarr_replace_finish"](movie_id=5, apply=True)
     assert "error" in out and not out["applied"]
+
+
+async def test_profile_diff_reports_disallowed_quality_ranked_under_cutoff(monkeypatch):
+    # Remux ranked lowest and disallowed, cutoff Bluray: existing remuxes would still be upgrade targets.
+    lite = _profile(9, "No Remux", {"WEBDL-1080p", "Bluray-2160p"}, 2)
+    lite["items"] = [lite["items"][2], lite["items"][0], lite["items"][1]]
+    patch_http(monkeypatch, arr, {"/api/v3/qualityprofile": [lite]})
+    p = (await load_tools(arr_library)["arr_profile_diff"](service="radarr", profile="9"))["profile"]
+    assert p["disallowed_below_cutoff"] == ["Remux-2160p"] and p["allowed_below_cutoff"] == ["WEBDL-1080p"]
