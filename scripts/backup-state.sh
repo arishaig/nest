@@ -44,6 +44,11 @@ command -v yq >/dev/null || fail "yq not installed"
 
 # One recipient per line, from the anchor every SOPS rule uses.
 recipients=$(yq -r '.recipients' "$REPO_DIR/.sops.yaml" | tr ',' '\n' | sed 's/^ *//; /^$/d')
+# The age CLI refuses to mix post-quantum (age1pq1...) and classical recipients,
+# so once any PQ recipient exists use only those. SOPS itself can mix them.
+if grep -q '^age1pq1' <<<"$recipients"; then
+    recipients=$(grep '^age1pq1' <<<"$recipients")
+fi
 [[ $(wc -l <<<"$recipients") -ge 2 ]] || fail "expected 2 recipients in .sops.yaml, got: $recipients"
 
 stamp="$(date +%Y%m%d-%H%M%S)"
