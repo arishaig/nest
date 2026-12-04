@@ -106,8 +106,8 @@ blocks the next.
 
 `talosctl`, `kubectl`, `flux`, `gh`, `tofu`, `ansible`, plus:
 
-- the **SOPS age key** (`~/.config/sops/age/keys.txt`), or the SSH recovery key
-  from Bitwarden (docs/secrets.md)
+- the **SOPS age key** (`~/.config/sops/age/keys.txt`), or the post-quantum
+  recovery key from Bitwarden (docs/secrets.md)
 - the **OpenTofu state** — see step 1
 - a **GITHUB_TOKEN** with repo scope for `flux bootstrap`
 - `~/.ssh/ansible-on-nest`
@@ -117,7 +117,7 @@ blocks the next.
 There is no backend and no locking; state exists as three uncoordinated copies
 (finding C3): the workstation, the CI runner at `/opt/terraform-state/nest/`, and
 an age-encrypted copy on the NAS from `scripts/backup-state.sh` (decrypt with the
-age key or the Bitwarden SSH recovery key; see that script's header).
+age key or the Bitwarden recovery key; see that script's header).
 
 **Applying against empty or stale state is the single most damaging mistake
 available here.** It has already happened once: it duplicated every AdGuard
@@ -200,7 +200,7 @@ git as SOPS-encrypted manifests, which Flux reconciles in step 7 like
 everything else.
 
 It needs the age key on the workstation (`~/.config/sops/age/keys.txt`), or the
-Bitwarden SSH recovery key via `SOPS_AGE_SSH_PRIVATE_KEY_FILE`.
+Bitwarden recovery key via `SOPS_AGE_KEY_FILE`.
 
 If step 6 is skipped, the `apps` and `infrastructure` Kustomizations report
 the missing `sops-age` Secret. That's a clear error, not a silent hang, and it

@@ -9,6 +9,7 @@ reference for the key and the rules. It's updated as each phase lands.
 | 1 | `vault.yml` → `inventory/group_vars/all.sops.yaml` (`community.sops` vars plugin); scripts and CI move to sops | done |
 | 2 | k8s Secrets generated into `k8s/**/*.sops.yaml`, decrypted by Flux (closes architecture-review C2) | done |
 | 3 | `terraform/secrets.tfvars` → generated from `all.sops.yaml` by `scripts/tofu-secrets.sh` | done |
+| 4 | Post-quantum recipients: classical X25519 + ed25519 replaced by hybrid ML-KEM-768+X25519 age keys (2026-12-03) | done |
 
 The source of truth is `inventory/group_vars/all.sops.yaml`.
 
@@ -40,35 +41,28 @@ design; values never are.
 
 ## Keys
 
-Every SOPS file is encrypted to **two recipients**. Either one alone decrypts
-it (tested).
+Every SOPS file is encrypted to **two post-quantum recipients** (age's hybrid
+ML-KEM-768 + X25519, `age1pq1...`). Either one alone decrypts it (tested).
+The age CLI refuses to mix PQ and classical recipients, so keep them all PQ.
 
-**Working key: native age.** Flux's kustomize-controller parses its key Secret
-line by line as native age identities, so it can't use an SSH key.
-
-```
-age17pgmpmdrwrdxtw3rxlyumtcl78nwv4d3errll2u687uvhkxmzg4qefuw95
-```
+**Working key.** Flux's kustomize-controller parses its key Secret line by
+line as native age identities, so this one must be a plain age identity.
 
 | Where | Used by |
 |---|---|
 | `~/.config/sops/age/keys.txt` (0600) on the workstation | sops, Ansible, scripts |
 | GitHub secret `SOPS_AGE_KEY` | CI jobs |
-| k8s Secret `flux-system/sops-age` (phase 2) | Flux kustomize-controller |
+| k8s Secret `flux-system/sops-age`, pushed by `playbooks/provision/k8s.yml` from `sops_age_pq_key` in `all.sops.yaml` | Flux kustomize-controller |
 
-**Recovery key: ed25519 SSH, held in Bitwarden** as an SSH key item, so
-Bitwarden imports it natively. Nothing automated uses it. It exists so that
-losing every copy of the age key doesn't mean losing the secrets.
+**Recovery key.** A second PQ age identity, held in Bitwarden as a secure
+note. Nothing automated uses it. It exists so that losing every copy of the
+working key doesn't mean losing the secrets.
 
-```
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPpbfa/Dw9jY/uvl6k549/LREsabJ21/rM52NGuofFCN nest-sops-recovery
-```
-
-To recover, export the key from Bitwarden to a file, then:
+To recover, save the identity from Bitwarden to a file, then:
 
 ```sh
-SOPS_AGE_SSH_PRIVATE_KEY_FILE=./nest-sops-recovery sops decrypt <file>
-# then re-key: generate a new age key and follow "Rotating" below
+SOPS_AGE_KEY_FILE=./nest-sops-recovery-pq sops decrypt <file>
+# then re-key: generate new keys and follow "Rotating" below
 ```
 
 **If both keys are lost, every SOPS-encrypted secret is lost.** Values would
@@ -149,14 +143,35 @@ is stored once.
   `all.sops.yaml` or the script.
 
 ## Rotating the age key
-1. `age-keygen -o new.txt`. Add the new public key to the `recipients`
-   anchor in `.sops.yaml`, alongside the old one.
+1. `age-keygen -pq -o new.txt`. Add the new `age1pq1...` public key to the
+   `recipients` anchor in `.sops.yaml`, alongside the old ones (sops mixes
+   them fine; only the age CLI doesn't, and `scripts/backup-state.sh` then
+   uses just the `age1pq1` ones).
 2. `sops updatekeys -y <file>` for every encrypted file, then remove the old
    key from `.sops.yaml` and run `updatekeys` again.
-3. Replace every copy in the tables above. The recovery key rotates the same
-   way: `ssh-keygen -t ed25519`, then import the new key into Bitwarden.
+3. Replace every copy in the tables above. **Order matters:** put the new
+   identity in `flux-system/sops-age` (and the GitHub secret) *before* the
+   old recipient is dropped, or Flux/CI cannot decrypt. The recovery key
+   rotates the same way, then goes into Bitwarden.
 4. Old ciphertext in git history stays readable with the old key, so rotate
    any value that the old key exposed.
+
+## Post-quantum
+SOPS files used to be encrypted to an X25519 age key and an ed25519 SSH
+recovery key. A future quantum computer breaks both, and this repo is public,
+so anyone can collect the ciphertext now and decrypt it later. Since
+2026-12-03 new ciphertext is PQ-only. Migration was staged: an isolated Flux
+canary (own Kustomization and key Secret) proved kustomize-controller reads PQ
+identities, then PQ recipients were added alongside the old ones, then the
+classical ones were dropped.
+
+**What this does not fix:** git history still holds the old X25519/ed25519
+ciphertext. Re-keying protects only future commits. The real protection for
+values already committed is rotating the values themselves.
+
+Not covered here: TLS and SSH key exchange are hybrid-PQ already (OpenSSH
+mlkem768x25519, Traefik X25519MLKEM768); signatures (certificates, SSH host
+and user keys, OIDC RS256) have no PQ option yet.
 
 ## History note
 Pre-migration `vault.yml` revisions stay in git history, encrypted with the

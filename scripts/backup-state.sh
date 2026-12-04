@@ -10,13 +10,16 @@
 # whenever terraform.tfstate changes (i.e. after every `tofu apply`).
 # Can also be run by hand.
 #
-# Encrypted with age to the same two recipients as every SOPS file (the
-# `recipients` anchor in .sops.yaml: the working age key and the Bitwarden-held
-# SSH recovery key; docs/secrets.md). Encrypting needs only public keys, so
-# no secret is required here. Restore with either key:
+# Encrypted with age to the same two post-quantum recipients as every SOPS file
+# (the `recipients` anchor in .sops.yaml: the working key and the
+# Bitwarden-held recovery key; docs/secrets.md). Encrypting needs only public
+# keys, so no secret is required here. Restore with either key:
 #
-#   age -d -i ~/.config/sops/age/keys.txt terraform.tfstate.latest.age > terraform.tfstate
-#   age -d -i ./nest-sops-recovery         terraform.tfstate.latest.age > terraform.tfstate
+#   age -d -i ~/.config/sops/age/keys.txt    terraform.tfstate.latest.age > terraform.tfstate
+#   age -d -i ./nest-sops-recovery-pq        terraform.tfstate.latest.age > terraform.tfstate
+#
+# Copies made before 2026-12-03 are encrypted to the old X25519 + ed25519
+# recipients and need the old keys.
 #
 # Copies made before 2026-10 are *.vault (ansible-vault); they need the old
 # vault password and are left on the NAS, not pruned.
