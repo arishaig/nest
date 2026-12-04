@@ -30,7 +30,11 @@
             namespace: flux-system
           type: Opaque
           stringData:
-            age.agekey: "{{ sops_age_key }}"
+            # Classical + post-quantum identities, one per line. Flux tries
+            # each, so files encrypted to either recipient set decrypt.
+            age.agekey: |
+              {{ sops_age_key }}
+              {{ sops_age_pq_key }}
       no_log: true
 
     # Post-quantum canary key (docs/secrets.md, "Post-quantum"). A separate
