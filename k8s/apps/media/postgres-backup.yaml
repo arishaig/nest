@@ -57,7 +57,7 @@ spec:
               # Same image as postgres.yaml so pg_dump matches the server major.
               # renovate: datasource=docker depName=postgres
               repository: postgres
-              tag: "18.6"
+              tag: "19.0"
             command: ["/bin/sh", "-c"]
             args:
               - |
