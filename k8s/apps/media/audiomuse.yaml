@@ -203,7 +203,7 @@ spec:
               # disabled for depName=postgres in renovate.json.
               # renovate: datasource=docker depName=postgres
               repository: postgres
-              tag: "15.19"
+              tag: "15.20"
             env:
               POSTGRES_DB: audiomusedb
               POSTGRES_USER: audiomuse
