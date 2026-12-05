@@ -34,7 +34,8 @@
     {
       "description": "Postgres major upgrades require pg_upgrade — ignore them",
       "matchPackageNames": ["postgres"],
-      "matchUpdateTypes": ["major"]
+      "matchUpdateTypes": ["major"],
+      "enabled": false
     },
     {
       "description": "Scrutiny uses vX.Y.Z-omnibus compound tags — strip suffix for version comparison",
