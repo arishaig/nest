@@ -52,7 +52,7 @@ spec:
               # Must match the server major (audiomuse.yaml pins 15).
               # renovate: datasource=docker depName=postgres
               repository: postgres
-              tag: "15.19"
+              tag: "19.0"
             command: ["/bin/sh", "-c"]
             args:
               - |
