@@ -32,6 +32,11 @@
       ]
     },
     {
+      "description": "Hold Python at <3.15: the Integration workflow's talosctl script breaks on 3.15 (argparse BooleanOptionalAction no longer accepts type). Revisit once fixed.",
+      "matchPackageNames": ["python"],
+      "allowedVersions": "<3.15"
+    },
+    {
       "description": "Postgres major upgrades require pg_upgrade — ignore them",
       "matchPackageNames": ["postgres"],
       "matchUpdateTypes": ["major"],
