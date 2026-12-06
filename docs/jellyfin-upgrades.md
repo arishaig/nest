@@ -178,6 +178,19 @@ ran fine; the rehearsal copy kept identical row counts and started in 7 s.
 All 17 plugins were Active, including Intro Skipper 12.0.6.0, which is built
 against Jellyfin 12.2+ and cannot load on 12.1.
 
+## 2026-12-06: 12.3 → 12.4 (`12.4-1`)
+
+A servicing release: upstream changed only the .NET 10.0.14 package pins, so
+the port was the package bumps (`Jellyfin.Controller`/`Model` 12.4.0,
+`Microsoft.*` 10.0.14), `targetAbi`, and the pinned base image. No schema
+migration, no new core routines, no skip rows to seed. The rehearsal copy
+started in 11 s with identical `BaseItems`/`UserData` counts and `/health`
+Healthy; the migration history was unchanged, so rolling back to `12.3-1` needs
+no restore. The fork's weekly watcher had been failing on
+`createIssue` ("Resource not accessible by integration"), so 12.4 (out
+2026-10-26) went unnoticed for six weeks: check the watcher's runs, not only
+its issues.
+
 ## Before any Jellyfin bump: rehearse offline
 
 Run the new image against a copy of the DB on a workstation with Docker. Don't

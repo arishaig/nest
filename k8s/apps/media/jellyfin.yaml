@@ -95,7 +95,7 @@ spec:
               repository: ghcr.io/arishaig/jellyfin.pgsql
               # Digest-pinned: the fork re-tags quickly, and every bump needs the
               # offline rehearsal in docs/jellyfin-upgrades.md against this exact image.
-              tag: 12.3-1@sha256:4347d318ee1d5dcc2677a4c72f0d2cdf63859a857c5ce803e537e43042887619
+              tag: 12.4-1@sha256:77e2455f637d59ac596f29bd333b466b69993fa6842a40b5ca506cb95ebc3355
             env:
               # Library DB lives in the shared `postgres` service (DB: jellyfin),
               # not a bundled instance — despite the image name. Connects as its
