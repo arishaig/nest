@@ -52,7 +52,7 @@ spec:
               # command lines it generates.
               # renovate: datasource=docker depName=ghcr.io/jellyfin/jellyfin
               repository: ghcr.io/jellyfin/jellyfin
-              tag: 12.3.20261023-013714
+              tag: 12.4.20261026-211555
             command: ["/usr/bin/perl", "/offload/ffmpeg-runner.pl"]
             env:
               RUNNER_PORT: "9876"
