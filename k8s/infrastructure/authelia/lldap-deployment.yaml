@@ -21,7 +21,7 @@ spec:
       enableServiceLinks: false
       containers:
         - name: lldap
-          image: lldap/lldap:v0.6.3-alpine
+          image: lldap/lldap:v0.6.4-alpine
           ports:
             - containerPort: 3890
             - containerPort: 17170
