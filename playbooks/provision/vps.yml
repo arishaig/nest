@@ -12,7 +12,7 @@
     traefik_version: "3.8.1"
     traefik_arch: "amd64"
     node_exporter_version: "1.13.1"
-    alloy_version: "1.22.0"
+    alloy_version: "1.22.1"
 
   tasks:
     # --- Bootstrap ---
