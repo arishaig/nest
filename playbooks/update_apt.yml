@@ -28,6 +28,12 @@
         autoremove: yes
         purge: yes
 
+    # Nothing else ever empties /var/cache/apt/archives; on the 4 GB dns-secondary
+    # root it grew to 1.4 GB (767 debs back to 2023) and tripped DiskSpaceLow.
+    - name: Clear the downloaded package cache
+      apt:
+        clean: yes
+
     - name: Check if reboot is required
       stat:
         path: /var/run/reboot-required
