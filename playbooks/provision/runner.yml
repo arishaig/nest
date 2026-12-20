@@ -10,7 +10,7 @@
   gather_facts: true
 
   vars:
-    runner_version: "2.334.0"
+    runner_version: "2.339.1"
     runner_arch: "linux-x64"
     runner_name: "nest-runner-1"
     runner_dir: "/opt/{{ runner_name }}"
