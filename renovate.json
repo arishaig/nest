@@ -251,6 +251,15 @@
     },
     {
       "customType": "regex",
+      "description": "GitHub Actions runner version pin in runner.yml (no checksum pin, safe to auto-bump)",
+      "managerFilePatterns": ["/playbooks/provision/runner\\.yml/"],
+      "matchStrings": ["runner_version:\\s*\"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "actions/runner",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
       "description": "kubectl version pin (CI) in runner.yml",
       "managerFilePatterns": ["/playbooks/provision/runner\\.yml/"],
       "matchStrings": ["kubectl_version:\\s*\"(?<currentValue>[^\"]+)\""],

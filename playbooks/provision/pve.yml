@@ -31,10 +31,11 @@
     # token: until it is in SOPS the tools and script are installed but the
     # timer stays off. Personal data (Tank/personal) and media are NOT backed
     # up here by design.
-    restic_version: "0.19.1"
-    restic_sha256: "f415415624dcc452f2a02b8c33641791a8c6d6d3b65bbb3543fcf9a25151585c"
-    rclone_version: "1.75.2"
-    rclone_sha256: "349ac8fba6ff65d6247043f1750cdcb518ec5d500ef91463a10d37c0ccdf3702"
+    # Not Renovate-tracked: the sha256 pins below change with every version.
+    restic_version: "0.20.0"
+    restic_sha256: "0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7"
+    rclone_version: "1.76.1"
+    rclone_sha256: "76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31"
     offsite_token: "{{ vault_rclone_drive_token | default('') }}"
     offsite_cap_gb: 50
     offsite_upload_limit_kib: 20000
