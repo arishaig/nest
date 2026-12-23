@@ -23,7 +23,7 @@
     # deploy.yml). Versions are renovate-managed; bumping them re-installs via
     # the checksum-aware copy.
     opentofu_version: "1.13.11"
-    prometheus_version: "3.16.0"
+    prometheus_version: "3.17.0"
     alertmanager_version: "0.35.1"
     kubectl_version: "1.37.4"
     kustomize_version: "5.8.3"
